@@ -1,0 +1,15 @@
+# Core dependencies (install via conda from conda-forge)
+# conda install -c conda-forge fenics-dolfinx python=3.12 scipy matplotlib
+
+# Required packages
+numpy
+scipy
+matplotlib
+mpi4py
+petsc4py
+
+# FEniCSx (install via conda)
+# fenics-dolfinx
+# fenics-basix
+# fenics-ufl
+# fenics-ffcx
