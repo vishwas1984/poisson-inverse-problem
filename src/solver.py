@@ -145,7 +145,13 @@ class PoissonInverseSolver:
         return J_data + J_reg
 
     def gradient(self, f_values: np.ndarray, u_obs: fem.Function) -> np.ndarray:
-        """Compute gradient using adjoint method."""
+        """
+        Compute gradient using adjoint method.
+
+        The objective is J = (1/2)(u-u_obs)^T M (u-u_obs) + (α/2) f^T M f
+        The Euclidean gradient w.r.t. coefficient vector f is:
+        ∇J = M * (p + α*f)  where p solves the adjoint -Δp = u - u_obs
+        """
         self.f_work.x.array[:] = f_values
         self.solve_poisson(self.f_work, self.u_work)
 
@@ -153,14 +159,13 @@ class PoissonInverseSolver:
         self.misfit_func.x.array[:] = misfit
         self.solve_poisson(self.misfit_func, self.p_work)
 
-        # Assemble gradient
+        # Assemble gradient: ∫(p + αf)φ_i dx = M*(p + αf)
         grad_form = fem.form((self.p_work + self.alpha * self.f_work) * self.v_test * ufl.dx)
         with self.grad_rhs as g:
             g[:] = 0.0
         fem_petsc.assemble_vector(self.grad_rhs, grad_form)
 
-        self.mass_solver.solve(self.grad_rhs, self.grad_vec)
-        return self.grad_vec.array.copy()
+        return self.grad_rhs.array.copy()
 
     def objective_and_gradient(self, f_values: np.ndarray, u_obs: fem.Function) -> Tuple[float, np.ndarray]:
         """Compute objective and gradient efficiently."""
@@ -169,12 +174,12 @@ class PoissonInverseSolver:
 
         misfit = self.u_work.x.array - u_obs.x.array
 
-        # Objective
+        # Objective: J = (1/2)(u-u_obs)^T M (u-u_obs) + (α/2) f^T M f
         J_data = 0.5 * self.mass_inner(misfit, misfit)
         J_reg = 0.5 * self.alpha * self.mass_inner(f_values, f_values)
         J = J_data + J_reg
 
-        # Gradient via adjoint
+        # Gradient via adjoint: ∇J = M*(p + αf)
         self.misfit_func.x.array[:] = misfit
         self.solve_poisson(self.misfit_func, self.p_work)
 
@@ -182,9 +187,8 @@ class PoissonInverseSolver:
         with self.grad_rhs as g:
             g[:] = 0.0
         fem_petsc.assemble_vector(self.grad_rhs, grad_form)
-        self.mass_solver.solve(self.grad_rhs, self.grad_vec)
 
-        return J, self.grad_vec.array.copy()
+        return J, self.grad_rhs.array.copy()
 
     def solve(self,
               true_source: Callable,
